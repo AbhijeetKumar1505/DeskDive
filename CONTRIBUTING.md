@@ -1,6 +1,6 @@
 # Contributing to DeskDive
 
-DeskDive is built around a small core (~17 MB single native binary) and fast iteration. Because the primary maintainer workstation runs Linux X11, community contributions across macOS, Windows, Wayland compositors, and local model setups are essential. See [`GOVERNANCE.md`](GOVERNANCE.md) for priority platform areas and the path to becoming a Triage Collaborator or Platform Maintainer.
+DeskDive is built around a small core (~13-18 MB single native binary across macOS, Windows, and Linux) and fast iteration. Because the primary maintainer's workstation runs Linux X11, community contributions across macOS, Windows, Wayland compositors, and local model setups are essential. See [`GOVERNANCE.md`](GOVERNANCE.md) for priority platform areas and the path to becoming a Triage Collaborator or Platform Maintainer.
 
 DeskDive follows an **open intake, strict merge bar** workflow: opening a PR is lightweight, while safety, licensing, binary-size, and verification standards before merge remain strict.
 
@@ -17,7 +17,7 @@ You do not need prior issue approval before opening a PR for:
 
 ### Discuss first (recommended for major changes)
 
-For changes that modify core traits ([`DesktopBackend`](src/desktop/mod.rs), [`Overlay`](src/overlay/mod.rs), [`AudioBackend`](src/audio/mod.rs), [`Brain` / `Motor` / `Verify`](src/models/mod.rs)), add dependencies that meaningfully grow the ~17 MB release binary, touch safety gates (physical takeover or `Confirm`), or introduce a large new feature, open a short Issue or [Discussion](https://github.com/lymvista/DeskDive/discussions) first so we can align on scope and avoid rework.
+For changes that modify core traits ([`DesktopBackend`](src/desktop/mod.rs), [`Overlay`](src/overlay/mod.rs), [`AudioBackend`](src/audio/mod.rs), [`Brain` / `Motor` / `Verify`](src/models/mod.rs)), add dependencies that meaningfully grow the ~13-18 MB release binary, touch safety gates (physical takeover or `Confirm`), or introduce a large new feature, open a short Issue or [Discussion](https://github.com/lymvista/DeskDive/discussions) first so we can align on scope and avoid rework.
 
 ### Out-of-scope PRs
 
@@ -27,6 +27,46 @@ Unsolicited badge-only edits, drive-by repo-wide formatting sweeps, speculative 
 
 Use [GitHub Discussions](https://github.com/lymvista/DeskDive/discussions) for installation questions, routing configs, and local model setups instead of opening an issue.
 
+Community expectations are in the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Your first pull request
+
+DeskDive uses the fork-and-pull-request workflow: submit changes from your own fork, then open a pull request against `main`. Work on one issue at a time — one branch and one pull request per issue.
+
+### 1. Fork, clone, and add upstream
+
+Fork [DeskDive](https://github.com/lymvista/DeskDive) and clone your fork, then track the original repository as `upstream`:
+
+```sh
+git clone https://github.com/<your-username>/DeskDive.git
+cd DeskDive
+git remote add upstream https://github.com/lymvista/DeskDive.git
+git fetch upstream
+```
+
+### 2. Branch, verify, and push
+
+Branch from the latest `upstream/main`, run the relevant checks from [Verification](#verification), then push:
+
+```sh
+git switch -c fix-123-hud-scale upstream/main
+git push -u origin fix-123-hud-scale
+```
+
+If `upstream/main` moves while you work, `git fetch upstream` and `git rebase upstream/main` before pushing again.
+
+### 3. Open the pull request, then resync
+
+Open a pull request from your fork's branch to `lymvista/DeskDive` on `main`, completing the [pull request template](.github/PULL_REQUEST_TEMPLATE.md). After it merges, refresh `main` before starting the next issue:
+
+```sh
+git switch main
+git pull upstream main --ff-only
+git push origin main
+```
+
+**Windows:** These commands work in PowerShell. Use `scripts/install.ps1` when installing.
+
 ## AI-assisted contributions
 
 **AI-assisted and AI-written code is welcome.** DeskDive evaluates contributions by correctness, scope, and verification, not by which editor or model helped write the patch.
@@ -34,15 +74,16 @@ Use [GitHub Discussions](https://github.com/lymvista/DeskDive/discussions) for i
 Every PR using AI tools must meet the same standards:
 
 1. Keep the change focused on a single concern (and discuss core trait, safety-gate, or major dependency changes early).
-2. Have a human review the full diff line by line, understand every line changed, and be able to explain it.
-3. Actually test the modified behavior (automated checks plus real hardware or concrete reproduction where applicable).
-4. Briefly note the tool/model used and what was verified in the PR template.
+2. Actually test the modified behavior (automated checks plus real hardware or concrete reproduction where applicable).
+3. Briefly note the tool/model used and what was tested in the PR template (checking whether a human also read the diff line by line is optional, and simply helps reviewers know where to focus).
 
-Unreviewed or untested PRs (whether written by a human or AI), or diffs padded with unrelated defensive refactors, may be closed without review.
+Untested PRs (whether written by a human or AI), or diffs padded with unrelated defensive refactors, may be closed without review.
 
 ## Review cadence and community testing
 
 - DeskDive reviews and merges PRs on a regular cadence aligned with the active release milestone, prioritizing focused bug fixes and real-hardware platform fixes.
+- Passing CI and local tests are the entry floor for review, not the merge bar by themselves; every PR is also checked for architectural fit, fail-closed defaults, scope discipline, accurate docs/disclosures, and effective regression tests.
+- When you already have active PRs in review, let those review loops converge before stacking additional large feature PRs so feedback and rebases stay manageable.
 - Real-machine testing on open PRs (especially macOS, Wayland compositors, and multi-monitor Windows) is welcome in PR comments and directly helps unblock merges.
 - PRs with missing verification, failing CI, or merge conflicts may be labeled `needs-info` until updated (auto-closed after **30 days** of inactivity, and always reopenable).
 - Valid work targeting an upcoming milestone may be labeled `deferred` while the current milestone settles.
@@ -52,21 +93,34 @@ Unreviewed or untested PRs (whether written by a human or AI), or diffs padded w
 - Implement desktop, HUD, and audio changes behind [`DesktopBackend`](src/desktop/mod.rs),
   [`Overlay`](src/overlay/mod.rs), and [`AudioBackend`](src/audio/mod.rs).
   Keep model adapters behind [`Brain`, `Motor`, and `Verify`](src/models/mod.rs).
+- Reuse existing trait hooks and helpers before adding new trait methods or
+  parallel capability flags.
+- Keep `src/control/` free of OS windowing or pixel FFI and subprocess output
+  parsing. Offload blocking OS or subprocess calls with `spawn_blocking`.
 - Keep platform code in target-specific modules. Gate Wayland and compositor
   support behind `--features wayland`. Report unsupported capabilities in
   `Capabilities` and `deskdive doctor`.
-- Keep the default release build near 17 MB as a single binary. Record the
-  release-size impact of new dependencies in the PR.
+- Keep IPC messages and cross-surface action schemas backwards-compatible, or
+  explicitly negotiate capabilities so older daemons do not silently ignore new
+  fields.
+- Keep the default release build near 13-18 MB as a single binary across
+  macOS, Windows, and Linux. Record the release-size impact of new dependencies
+  in the PR.
 
 ## Safety and protocols
 
 - Physical mouse or keyboard input must let the user take over immediately.
   HUD `Stop` and double-Escape must release held inputs. Leave `input_injection`
   unavailable on backends that cannot demonstrate both guarantees.
+- Capability hooks for confirmation, input, and capture exclusion must default
+  fail-closed (`false` or `Unavailable`). Any opt-out must be explicit and
+  scoped rather than silently enabled by default.
 - Destructive actions require a physical click on `Confirm` in the local HUD.
   MCP requests, model output, and synthetic input must never bypass this gate.
 - Exclude the HUD from screenshots and restore it after capture, including on
   error or cancellation.
+- Keep docs, `deskdive.example.toml`, and privacy or local-first disclosures
+  accurate for actual runtime defaults, model roles, and remote endpoints.
 - `deskdive mcp` owns stdin and stdout. Write only newline-delimited JSON-RPC
   to stdout, send diagnostics to stderr, and never prompt on a TTY.
 - External command backends are opt-in through validated local TOML. Pass
@@ -91,6 +145,8 @@ cargo clippy --locked --all-targets --features wayland -- -D warnings
 xvfb-run -a cargo test --locked
 xvfb-run -a cargo test --locked --features wayland
 ```
+
+Write regression tests that fail on pre-fix code and mirror real OS metadata when testing platform behavior. For OS-only test files with platform-specific imports or helpers, put `#![cfg(target_os = "...")]` at the crate root. In CLI tests, clear inherited environment variables that can change behavior (for example, `DESKDIVE_SESSION`). Keep revisions focused on the fix without accumulating unrelated refactors or dead helpers.
 
 Report the OS, hardware or compositor, and observed before/after results for real desktop testing. Include exact commands and results for automated tests, builds, and lints, and state clearly what remains unverified. Never commit API keys, model weights, virtual environments, or private screen recordings.
 
